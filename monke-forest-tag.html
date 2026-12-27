@@ -166,9 +166,9 @@ if(hit){const rest=to.clone().sub(hit.p);rest.addScaledVector(hit.n,-rest.dot(hi
 if(x.last.distanceTo(to)>1)x.last.copy(to);const ly=x.c.position.y;if(hit&&!x.touch&&hit.n.y>.7&&(x.py-ly)/dt>1.2)sprout(hit.p.x,hit.p.z);x.py=ly;
 x.touch=!!hit;x.o.position.copy(x.last)}
 hist.push(rig.position.clone().sub(start_).divideScalar(dt));if(hist.length>8)hist.shift();
-if(hands.some(x=>x.touch)){const a=V();hist.forEach(v=>a.add(v));a.divideScalar(hist.length);if(a.length()>.4)vel.copy(a.multiplyScalar(1.15).clampLength(0,6.5))}
+if(hands.some(x=>x.touch)){const a=V();hist.forEach(v=>a.add(v));a.divideScalar(hist.length);if(a.length()>.4)vel.copy(a.multiplyScalar(1.1).clampLength(0,6.5))}
 let turn=0,press=false;for(const s of ren.xr.getSession().inputSources){const g=s.gamepad;if(!g)continue;if(s.handedness=='right')turn=g.axes[2]||0;
-else{const mx=g.axes[2]||0,mz=g.axes[3]||0;if(Math.hypot(mx,mz)>.2){const d=cam.getWorldDirection(V()).setY(0).normalize();rig.position.addScaledVector(d,-mz*2.5*dt).addScaledVector(V(-d.z,0,d.x),mx*2.5*dt)}}if(g.buttons[4]&&g.buttons[4].pressed)press=true}
+if(g.buttons[4]&&g.buttons[4].pressed)press=true}
 if(Math.abs(turn)>.7){if(snap){const a=turn>0?-Math.PI/4:Math.PI/4,c=head().setY(rig.position.y);rig.position.sub(c).applyAxisAngle(V(0,1,0),a).add(c);rig.rotation.y+=a;vel.applyAxisAngle(V(0,1,0),a);hands.forEach(x=>x.init=false);snap=false}}else snap=true;
 let ti=0;for(const q of ren.xr.getSession().inputSources){const b=q.gamepad&&q.gamepad.buttons[0],on=!!(b&&b.pressed);if(on&&!trig[ti]){const d=cam.getWorldDirection(V()).setY(0).normalize(),h=head();sprout(h.x+d.x*2,h.z+d.z*2)}trig[ti++]=on}
 if(press&&!btn)start(map=='shroom'?'chill':mode=='tag'?'shroom':'tag');btn=press}
@@ -190,12 +190,35 @@ function pose(a,targets){const v=V(),p=V();const set=targets.map((t,i)=>{const m
 for(const{geo,rest}of a.parts){const P=geo.attributes.position;for(let i=0;i<P.count;i++){v.fromArray(rest,i*3);
 for(const{m,k,q}of set){const u=Math.min(1,(v.x*m.side-.17)/.09);if(u<=0)continue;p.copy(v).sub(m.S);p.addScaledVector(m.dir,p.dot(m.dir)*(k-1)).applyQuaternion(q).add(m.S);v.lerp(p,u)}
 P.setXYZ(i,v.x,v.y,v.z)}P.needsUpdate=true;geo.computeVertexNormals()}}
-function avatar(){if(skins.length<2)return;const vr=ren.xr.isPresenting,me_=skins[me.inf?1:0];skins.forEach(a=>a.g.visible=a===me_);
-const h=head(),d=cam.getWorldDirection(V()).setY(0).normalize();me_.g.rotation.y=Math.atan2(d.x,d.z);
-me_.g.position.copy(h).addScaledVector(d,-me_.eye.z-.08);me_.g.position.y-=me_.eye.y;me_.g.updateMatrixWorld(true);
+/* your gorilla: the model's own skeleton, arms and fingers */
+let body_=null;
+async function buildBody(){const w=await model(bytes,[]),g=new T.Group();g.add(w);g.visible=false;scene.add(g);
+const bone=re=>{let r;w.traverse(o=>{if(o.isBone&&re.test(o.name))r=o});return r};
+const arms={};for(const[side,S]of[['left','L'],['right','R']])arms[side]={up:bone(RegExp('^upper_arm'+S+'_')),fore:bone(RegExp('^forearm'+S+'_')),hand:bone(RegExp('^hand'+S+'_')),
+fingers:['f_index','f_middle','thumb'].map(n=>[1,2,3].map(i=>bone(RegExp('^'+n+'_0'+i+'_'+S+'_'))))};
+const head_=bone(/^head_/);if(head_)head_.scale.setScalar(.001);
+const rest=[];w.traverse(o=>o.isBone&&rest.push([o,o.quaternion.clone(),o.scale.clone()]));body_={g,arms,rest,eye:w.userData.eye}}
+const wp=o=>o.getWorldPosition(V()),Q=()=>new T.Quaternion();
+function turnBone(o,q){const p=o.parent.getWorldQuaternion(Q());o.quaternion.premultiply(p.clone().invert().multiply(q).multiply(p));o.updateMatrixWorld(true)}
+const aim=(o,from,to)=>turnBone(o,Q().setFromUnitVectors(from.clone().normalize(),to.clone().normalize()));
+function driveHands(){const srcs=ren.xr.getSession().inputSources;
+hands.forEach((x,i)=>{const src=srcs[i];if(!src||!body_.arms[src.handedness])return;const A=body_.arms[src.handedness],gq=x.c.getWorldQuaternion(Q());
+const point=V(0,-.6,-.8).applyQuaternion(gq),palm=V(src.handedness=='left'?1:-1,0,0).applyQuaternion(gq),target=x.last.clone().addScaledVector(point,-.1);
+const sh=wp(A.up),len=sh.distanceTo(wp(A.fore))+wp(A.fore).distanceTo(wp(A.hand));
+A.up.scale.multiplyScalar(Math.max(1,Math.min(1.8,sh.distanceTo(target)/len)));A.up.updateMatrixWorld(true);
+for(let k=0;k<8;k++)for(const o of[A.fore,A.up]){const p=wp(o);aim(o,wp(A.hand).sub(p),target.clone().sub(p))}
+const mid=A.fingers[1][0];aim(A.hand,wp(mid).sub(wp(A.hand)),point);
+const flat=v=>v.addScaledVector(point,-v.dot(point));aim(A.hand,flat(wp(A.fingers[2][0]).sub(wp(A.hand))),flat(V(0,.3,-1).applyQuaternion(gq)));
+const b=(src.gamepad&&src.gamepad.buttons)||[],val=n=>b[n]?b[n].value:0,thumb=[3,4,5].some(n=>b[n]&&(b[n].touched||b[n].pressed))?1:0;
+const axis=V().crossVectors(point,palm).normalize();
+[val(0),val(1),thumb].forEach((c,f)=>A.fingers[f].forEach(o=>o&&turnBone(o,Q().setFromAxisAngle(axis,(.12+c*1.15)*(f==2?.6:1)))))})}
+function avatar(){if(skins.length<2||!body_)return;const inf=me.inf,me_=inf?skins[1]:body_;skins[0].g.visible=false;skins[1].g.visible=inf;body_.g.visible=!inf;
 hands.forEach(x=>x.o.visible=false);
-if(vr){const right=V(-d.z,0,d.x),pts=hands.map(x=>x.last);/* arm 0 is on the gorilla's -x side, which is your right */
-pose(me_,pts[0].clone().sub(pts[1]).dot(right)>0?[pts[0],pts[1]]:[pts[1],pts[0]])}}
+const h=head(),d=cam.getWorldDirection(V()).setY(0).normalize();me_.g.rotation.y=Math.atan2(d.x,d.z);
+me_.g.position.copy(h).addScaledVector(d,-me_.eye.z-.08);me_.g.position.y-=me_.eye.y;
+if(!inf)body_.rest.forEach(([o,q,sc])=>{o.quaternion.copy(q);if(!/^head_/.test(o.name))o.scale.copy(sc)});
+me_.g.updateMatrixWorld(true);if(!ren.xr.isPresenting)return;
+if(!inf)driveHands();else{const right=V(-d.z,0,d.x),pts=hands.map(x=>x.last);pose(me_,pts[0].clone().sub(pts[1]).dot(right)>0?[pts[0],pts[1]]:[pts[1],pts[0]])}}
 /* monke sprouts: slap the ground, grow a bounce mushroom */
 const sprouts=[];let cool=0;
 function sprout(x,z){if(map!='shroom')return;const y=height(x,z);if(cool>0)return;cool=1.5;const g=new T.Group(),stem=new T.Mesh(new T.CylinderGeometry(.18,.26,.6,8),mat(0xf0e6c8)),cap=new T.Mesh(new T.SphereGeometry(.85,14,8,0,6.3,0,1.45),mat(0xb44cff,{emissive:col(0x7a1fd0),emissiveIntensity:.6}));
@@ -236,5 +259,5 @@ cam.position.set(0,0,0);rig.rotation.y=0;start(map=='shroom'?'shroom':mode);spr.
 s.onend=()=>{off.position.y=0;calib=false;spr.visible=false;rig.rotation.y=0;['menu','joy','jump','seed'].forEach(i=>$('#'+i).style.display='')}}catch(e){$('#hud').textContent='VR is not available here. Open this file in your headset browser from an https link.'}};
 let prev=0;ren.setAnimationLoop(t=>{const dt=Math.min(.033,(t-prev)/1000)||.016;prev=t;
 if(ren.xr.isPresenting)vrMove(dt);else flatMove(dt);if(grace>0)grace-=dt;else if(!me.inf&&!msg)time+=dt;updateBots(dt);avatar();dayNight(dt);if(map=='shroom'){scene.background.lerp(sky[1],.35).offsetHSL(.12,.15,0);scene.fog.color.copy(scene.background)}updateSprouts(dt);if(keys.KeyE)$('#seed').onpointerdown();bar.visible=mode=='tag';const h=head();sun.position.x+=h.x;sun.position.z+=h.z;sun.target.position.set(h.x,0,h.z);stars.position.set(h.x,0,h.z);flies.position.x=0;orb.position.set(h.x+30,45,h.z-45);clouds.position.x=CX+Math.sin(clock*.02)*12;cloudMat.color.setScalar(1-night*.75);cloudMat.emissive.setHex(0x777f88).multiplyScalar(1-night*.85);hud();ren.render(scene,cam)});
-(async()=>{try{for(let i=0;i<6;i++)bots.push(await makeBot());skins.push(await skin(bytes),await skin(lava));start(mode)}catch(e){msg='Model failed to load: '+e.message}})();
+(async()=>{try{for(let i=0;i<6;i++)bots.push(await makeBot());skins.push(await skin(bytes),await skin(lava));await buildBody();start(mode)}catch(e){msg='Model failed to load: '+e.message}})();
 </script>
