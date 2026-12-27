@@ -149,14 +149,19 @@ if(me.inf&&bots.every(b=>b.inf)){msg='Everyone infected! You lasted '+Math.floor
 /* VR arm locomotion, ported from GorillaLocomotion Player.cs */
 const hands=[0,1].map(i=>{const c=ren.xr.getControllerGrip(i);rig.add(c);const o=add(new T.SphereGeometry(.07,12,8),mat(0x3a3a40),0,-9,0);return{c,o,last:V(),touch:false,init:false}});
 const hist=[];let lastHead=V(),snap=true,btn=false;
-function vrMove(dt){if(!calib&&cam.position.y>.3){off.position.y=1-cam.position.y;calib=true;rig.updateMatrixWorld(true);hands.forEach(x=>x.init=false)}let h=head();const real=x=>{const p=x.c.getWorldPosition(V()).sub(h).multiplyScalar(1.35);if(p.length()>1.5)p.setLength(1.5);return p.add(h)};
+function vrMove(dt){if(cam.position.y>.3&&(!calib||cam.position.y>tall+.02)){tall=cam.position.y;off.position.y=(body_?body_.eye.y:1)-tall;rig.updateMatrixWorld(true);if(!calib)hands.forEach(x=>x.init=false);calib=true}if(!calib)return;let h=head();const real=x=>{const p=x.c.getWorldPosition(V()).sub(h).multiplyScalar(1.35);if(p.length()>1.5)p.setLength(1.5);return p.add(h)};
 if(hands.some(x=>!x.init)){hands.forEach(x=>{x.last.copy(real(x));x.init=true});lastHead.copy(h)}
 const start_=rig.position.clone(),moves=[];
 for(const x of hands){const to=real(x);to.y-=19.6*dt*dt;const hit=sweep(x.last,to,.06);
-if(hit){moves.push((x.touch?x.last:hit.p).clone().sub(real(x)));vel.set(0,0,0)}x.hit=!!hit}
+if(hit){moves.push((x.touch?x.last:hit.p).clone().sub(real(x)));vel.set(0,0,0)}x.hit=!!hit;x.n=hit&&hit.n}
 const mv=V();moves.forEach(m=>mv.add(m));if(moves.length>1)mv.multiplyScalar(.5);
 if(!moves.length){vel.y-=9.8*dt;mv.copy(vel).multiplyScalar(dt)}
+/* gravity: resting hands don't hold you up, only a real downward push does */
+const held=hands.filter(x=>x.hit);
+if(held.length&&held.every(x=>x.n.y>.7)){const lift=Math.max(0,...held.map(x=>((x.py??x.c.position.y)-x.c.position.y)*1.35));
+if(lift>.25*dt){fall=0;mv.y=Math.min(mv.y,lift)}else{fall-=9.8*dt;mv.y=fall*dt}}else fall=0;
 rig.position.add(mv);rig.updateMatrixWorld(true);
+if(rig.position.y<=height(head().x,head().z)+.001)fall=0;
 const hp=head(),fix=hp.clone(),n=push(fix,.2);if(n){rig.position.add(fix.sub(hp));const d=vel.dot(n);if(d<0)vel.addScaledVector(n,-d)}
 const body=head();body.y-=.55;const bf=body.clone();if(body.y>rig.position.y&&push(bf,.2))rig.position.add(bf.sub(body));
 const fh=head(),fl=height(fh.x,fh.z);if(rig.position.y<fl){rig.position.y=fl;vel.y=Math.max(0,vel.y)}
@@ -174,7 +179,7 @@ let ti=0;for(const q of ren.xr.getSession().inputSources){const b=q.gamepad&&q.g
 if(press&&!btn)start(map=='shroom'?'chill':mode=='tag'?'shroom':'tag');btn=press}
 const trig=[];
 /* gorilla height and your own body */
-const off=new T.Group();rig.add(off);off.add(cam,...hands.map(h=>h.c));let calib=false;
+const off=new T.Group();rig.add(off);off.add(cam,...hands.map(h=>h.c));let calib=false,tall=0,fall=0;
 const skins=[];
 /* bake a model to a plain mesh so its arms can be bent to the controllers */
 async function skin(buf){const w=await model(buf,[]);w.updateMatrixWorld(true);const g=new T.Group(),parts=[],v=V();
