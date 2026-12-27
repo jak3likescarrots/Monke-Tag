@@ -152,7 +152,7 @@ const hist=[];let lastHead=V(),snap=true,btn=false;
 function vrMove(dt){if(cam.position.y>.3&&(!calib||cam.position.y>tall+.02)){tall=cam.position.y;off.position.y=(body_?body_.eye.y:1)-tall;rig.updateMatrixWorld(true);if(!calib)hands.forEach(x=>x.init=false);calib=true}if(!calib)return;let h=head();const real=x=>{const p=x.c.getWorldPosition(V()).sub(h).multiplyScalar(1.35);if(p.length()>1.5)p.setLength(1.5);return p.add(h)};
 if(hands.some(x=>!x.init)){hands.forEach(x=>{x.last.copy(real(x));x.init=true});lastHead.copy(h)}
 const start_=rig.position.clone(),moves=[];
-for(const x of hands){const to=real(x);to.y-=19.6*dt*dt;const hit=sweep(x.last,to,.06);
+for(const x of hands){const to=real(x);to.y-=19.6*dt*dt;const lifting=x.touch&&x.n&&x.n.y>.7&&(x.c.position.y-x.py)/dt>.3;const hit=lifting?null:sweep(x.last,to,.06);
 if(hit){moves.push((x.touch?x.last:hit.p).clone().sub(real(x)));vel.set(0,0,0)}x.hit=!!hit;x.n=hit&&hit.n}
 const mv=V();moves.forEach(m=>mv.add(m));if(moves.length>1)mv.multiplyScalar(.5);
 if(!moves.length){vel.y-=9.8*dt;mv.copy(vel).multiplyScalar(dt)}
@@ -170,8 +170,8 @@ for(const x of hands){const to=real(x),hit=x.hit&&sweep(x.last,to,.06);
 if(hit){const rest=to.clone().sub(hit.p);rest.addScaledVector(hit.n,-rest.dot(hit.n));x.last.copy(hit.p).addScaledVector(rest,.03)}else x.last.copy(to);
 if(x.last.distanceTo(to)>1)x.last.copy(to);const ly=x.c.position.y;if(hit&&!x.touch&&hit.n.y>.7&&(x.py-ly)/dt>1.2)sprout(hit.p.x,hit.p.z);x.py=ly;
 x.touch=!!hit;x.o.position.copy(x.last)}
-hist.push(rig.position.clone().sub(start_).divideScalar(dt));if(hist.length>8)hist.shift();
-if(hands.some(x=>x.touch)){const a=V();hist.forEach(v=>a.add(v));a.divideScalar(hist.length);if(a.length()>.4)vel.copy(a.multiplyScalar(1.1).clampLength(0,6.5))}
+hist.push(rig.position.clone().sub(start_).divideScalar(dt));if(hist.length>5)hist.shift();
+if(hands.some(x=>x.touch)){const a=V();hist.forEach(v=>a.add(v));a.divideScalar(hist.length);if(a.length()>.3)vel.copy(a.multiplyScalar(1.6).clampLength(0,8))}
 let turn=0,press=false;for(const s of ren.xr.getSession().inputSources){const g=s.gamepad;if(!g)continue;if(s.handedness=='right')turn=g.axes[2]||0;
 if(g.buttons[4]&&g.buttons[4].pressed)press=true}
 if(Math.abs(turn)>.7){if(snap){const a=turn>0?-Math.PI/4:Math.PI/4,c=head().setY(rig.position.y);rig.position.sub(c).applyAxisAngle(V(0,1,0),a).add(c);rig.rotation.y+=a;vel.applyAxisAngle(V(0,1,0),a);hands.forEach(x=>x.init=false);snap=false}}else snap=true;
