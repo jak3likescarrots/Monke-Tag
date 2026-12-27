@@ -69,7 +69,8 @@ flies.material.opacity=k;flies.position.y=Math.sin(clock*1.3)*.2;flies.rotation.
 /* mountain joined to the forest, spiral trail, clouds */
 const GX=Math.sin(-5.5)*2.5,MZ=-52,TM=17.28,H=12,C=6/6.2832,ringR=t=>20-C*t,ringH=t=>H*Math.max(0,Math.min(TM,t))/TM;
 const rings=(x,z)=>{const a=(Math.atan2(x,z)+6.2832)%6.2832;return[-1,0,1,2,3].map(k=>a+6.2832*k)};
-const height=(x,z)=>{const dx=x-GX,dz=z-MZ,d=Math.hypot(dx,dz);if(d>26)return 0;const t=rings(dx,dz);if(d>=ringR(t[0]))return 0;
+const MOUNDS=[[192,-8,5,2.4],[209,7,6,3],[190,9,4,1.8],[212,-7,4.5,2.2],[200,15,5,2.6]];
+const height=(x,z)=>{if(x>100)return Math.max(0,...MOUNDS.map(([a,b,r,h])=>h*(1-Math.hypot(x-a,z-b)/r)));const dx=x-GX,dz=z-MZ,d=Math.hypot(dx,dz);if(d>26)return 0;const t=rings(dx,dz);if(d>=ringR(t[0]))return 0;
 for(let i=0;i<4;i++)if(d>=ringR(t[i+1])){const u=Math.max(0,Math.min(1,(ringR(t[i])-1.7-d)/2.6));return ringH(t[i])+(ringH(t[i+1])-ringH(t[i]))*u}return H};
 /* keep bodies on the forest floor, the walkway, the trail or the summit */
 function fence(p,r){const e=Math.hypot(p.x,p.z)||1,f=Math.min(1,(R-r)/e),list=[[p.x*f,p.z*f]];
@@ -96,7 +97,7 @@ const cloudMat=new T.MeshStandardMaterial({color:0xffffff,emissive:0x777f88,fog:
 function push(p,r){const a=push1(p,r),b=a&&push1(p,r);return b||a}
 function push1(p,r){let n=null;const out=(nx,ny,nz,d)=>{n=V(nx,ny,nz);p.addScaledVector(n,d)};
 const gy=height(p.x,p.z);if(p.y<gy+r){const sx=(height(p.x+.3,p.z)-height(p.x-.3,p.z))/.6,sz=(height(p.x,p.z+.3)-height(p.x,p.z-.3))/.6;n=V(-sx,1,-sz).normalize();p.y=gy+r}
-if(p.x>100){const e=Math.hypot(p.x-200,p.z);if(e>22-r)out(-(p.x-200)/e,0,-p.z/e,e-22+r)}else if(r>.15){const w=fence(p,r);if(w)n=w}
+if(p.x>100){const e=Math.hypot(p.x-200,p.z);if(e>22-r)out(-(p.x-200)/e,0,-p.z/e,e-22+r)}else if(r>=.15){const w=fence(p,r);if(w)n=w}
 for(const c of cols){
 if(c.t=='c'){const dx=p.x-c.x,dz=p.z-c.z,d=Math.hypot(dx,dz)||1e-4;const cr=c.r*1.08;if(d<cr+r&&p.y<c.h)out(dx/d,0,dz/d,cr+r-d)}
 else{const q=c.t=='s'?c.c:p.clone().clamp(c.min,c.max),v=p.clone().sub(q),d=v.length(),m=(c.t=='s'?c.r:0)+r;
@@ -158,7 +159,7 @@ if(hands.some(x=>!x.init)){hands.forEach(x=>{x.last.copy(cur(x));x.init=true});l
 const mv=V(),first=[];
 for(const x of hands){const to=cur(x);to.y-=19.6*dt*dt;const hit=cast(x.last,to,.001);x.hit=!!hit;if(hit){first.push((x.touch?x.last:hit.p).clone().sub(cur(x)));vel.set(0,0,0)}}
 first.forEach(m=>mv.add(m));if(hands.every(x=>x.hit||x.touch))mv.multiplyScalar(.5);
-vel.y-=9.8*dt;mv.addScaledVector(vel,dt);
+vel.y-=GRAV*dt;mv.addScaledVector(vel,dt);
 /* head may not pass through anything */
 const goal=h.clone().add(mv),hh=sweep(lastHead,goal,.15);if(hh){const slide=goal.clone().sub(hh.p);slide.addScaledVector(hh.n,-slide.dot(hh.n)).multiplyScalar(.9);const end=hh.p.clone().add(slide);push(end,.15);mv.copy(end.sub(h));const d=vel.dot(hh.n);if(d<0)vel.addScaledVector(hh.n,-d)}
 rig.position.add(mv);rig.updateMatrixWorld(true);
@@ -170,7 +171,7 @@ for(const x of hands){const to=cur(x),hit=cast(x.last,to,both?.03:.001);const to
 if(x.last.distanceTo(to)>1)x.last.copy(to);const ly=x.c.position.y;if(hit&&!x.touch&&hit.n.y>.7&&(x.py-ly)/dt>1.2)sprout(hit.p.x,hit.p.z);x.py=ly;
 x.touch=touching&&!!hit;x.o.position.copy(x.last)}
 hist.push(rig.position.clone().sub(lastPos).divideScalar(dt));lastPos.copy(rig.position);if(hist.length>8)hist.shift();
-if(hands.some(x=>x.touch)){const a=V();hist.forEach(v=>a.add(v));a.divideScalar(8);if(a.length()>.4)vel.copy(a.multiplyScalar(1.1).clampLength(0,6.5))}
+if(hands.some(x=>x.touch)){const a=V();hist.forEach(v=>a.add(v));a.divideScalar(8);if(a.length()>.4)vel.copy(a.multiplyScalar(JM).clampLength(0,JMAX))}
 let turn=0,press=false;for(const s of ren.xr.getSession().inputSources){const g=s.gamepad;if(!g)continue;if(s.handedness=='right'){turn=g.axes[2]||0;const up=g.axes[3]||0;if(Math.abs(up)>.7&&Math.abs(turn)<.5)reach=Math.max(1,Math.min(1.9,reach-up*.4*dt))}
 if(g.buttons[4]&&g.buttons[4].pressed)press=true}
 if(Math.abs(turn)>.7){if(snap){const a=turn>0?-Math.PI/4:Math.PI/4,c=head().setY(rig.position.y);rig.position.sub(c).applyAxisAngle(V(0,1,0),a).add(c);rig.rotation.y+=a;vel.applyAxisAngle(V(0,1,0),a);hands.forEach(x=>x.init=false);snap=false}}else snap=true;
@@ -178,7 +179,7 @@ let ti=0;for(const q of ren.xr.getSession().inputSources){const b=q.gamepad&&q.g
 if(press&&!btn)start(map=='shroom'?'chill':mode=='tag'?'shroom':'tag');btn=press}
 const trig=[],lastPos=V();
 /* gorilla height and your own body */
-const off=new T.Group();rig.add(off);off.add(cam,...hands.map(h=>h.c));let reach=1.3,calib=false,tall=0,fall=0;
+const off=new T.Group();rig.add(off);off.add(cam,...hands.map(h=>h.c));let GRAV=9.8,JM=1.1,JMAX=6.5,reach=1.3,calib=false,tall=0,fall=0;
 const skins=[];
 /* bake a model to a plain mesh so its arms can be bent to the controllers */
 async function skin(buf){const w=await model(buf,[]);w.updateMatrixWorld(true);const g=new T.Group(),parts=[],v=V();
@@ -264,4 +265,110 @@ s.onend=()=>{off.position.y=0;calib=false;spr.visible=false;rig.rotation.y=0;['m
 let prev=0;ren.setAnimationLoop(t=>{const dt=Math.min(.033,(t-prev)/1000)||.016;prev=t;
 if(ren.xr.isPresenting)vrMove(dt);else flatMove(dt);if(grace>0)grace-=dt;else if(!me.inf&&!msg)time+=dt;updateBots(dt);avatar();dayNight(dt);if(map=='shroom'){scene.background.lerp(sky[1],.35).offsetHSL(.12,.15,0);scene.fog.color.copy(scene.background)}updateSprouts(dt);if(keys.KeyE)$('#seed').onpointerdown();bar.visible=mode=='tag';const h=head();sun.position.x+=h.x;sun.position.z+=h.z;sun.target.position.set(h.x,0,h.z);stars.position.set(h.x,0,h.z);flies.position.x=0;orb.position.set(h.x+30,45,h.z-45);clouds.position.x=CX+Math.sin(clock*.02)*12;cloudMat.color.setScalar(1-night*.75);cloudMat.emissive.setHex(0x777f88).multiplyScalar(1-night*.85);hud();ren.render(scene,cam)});
 (async()=>{try{for(let i=0;i<6;i++)bots.push(await makeBot());skins.push(await skin(bytes),await skin(lava));await buildBody();start(mode)}catch(e){msg='Model failed to load: '+e.message}})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const HUES=[0xffffff,0xff4040,0x3f7bff,0x42d65a,0xffd23f,0xa24bff,0xff79c6,0x444444];let hue=0;try{hue=+localStorage.hue||0}catch(e){}
+const tint=(o,c)=>o.traverse(m=>m.isMesh&&m.material.color.set(c));
+function nextHue(){hue=(hue+1)%HUES.length;try{localStorage.hue=hue}catch(e){}}
+let mods=false,on={},menuOpen=false,cool2=0,panel=null,yb=false;const plats=[null,null];
+/* mushroom lighting */
+const glowG=new T.Group();scene.add(glowG);
+const soft=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'#fff');g.addColorStop(1,'#000');x.fillStyle=g;x.fillRect(0,0,64,64);return new T.CanvasTexture(c)})();
+const NEON=[0xff3fa8,0x8a5cff,0x22e0d0,0xffc040];
+for(let i=0;i<22;i++){const a=i*2.4,d=6+(i%6)*2.6,m=new T.Mesh(new T.PlaneGeometry(5,5),new T.MeshBasicMaterial({map:soft,color:NEON[i%4],blending:T.AdditiveBlending,transparent:true,depthWrite:false,opacity:.6,fog:false}));m.rotation.x=-Math.PI/2;m.position.set(200+Math.cos(a)*d,.14+i*.002,Math.sin(a)*d);glowG.add(m)}
+const lamps2=NEON.map((c,i)=>{const l=new T.PointLight(c,0,22,2);l.position.set(200+Math.cos(i*1.57)*10,3,Math.sin(i*1.57)*10);scene.add(l);return l});
+const spores=(()=>{const p=[],c=[],k=new T.Color();for(let i=0;i<500;i++){p.push(200+(Math.random()-.5)*44,Math.random()*8,(Math.random()-.5)*44);k.set(NEON[i%4]);c.push(k.r,k.g,k.b)}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));const o=new T.Points(g,new T.PointsMaterial({size:.12,map:soft,vertexColors:true,blending:T.AdditiveBlending,transparent:true,depthWrite:false}));glowG.add(o);return o})();
+scene.traverse(o=>{if(o.isMesh&&o.geometry.type=="CircleGeometry"&&o.geometry.parameters.radius==75)o.material.color.set(0x3a2860);if(o.isInstancedMesh&&o.geometry.type=='SphereGeometry'&&o.material.emissiveIntensity==.25)o.material.emissiveIntensity=.85});
+function light(dt){const s=map=='shroom';glowG.visible=s;lamps2.forEach((l,i)=>l.intensity=s?1.4+Math.sin(performance.now()/600+i):0);if(!s)return;
+scene.background.setHex(0x07031a);scene.fog.color.copy(scene.background);hemi.color.set(0x6a4cff);hemi.intensity=.3;sun.color.set(0x66ddff);sun.intensity=.25;stars.visible=true;stars.material.opacity=1;
+const a=spores.geometry.attributes.position;for(let i=0;i<a.count;i++)a.setY(i,(a.getY(i)+dt*.4)%8);a.needsUpdate=true}
+/* VR mods and poke panel */
+function setMod(k){on[k]=!on[k];reach=on.arms?1.9:1.3;GRAV=on.moon?3:9.8;JM=on.speed?1.7:1.1;JMAX=on.speed?11:6.5}
+function clearPlats(){plats.forEach((p,i)=>{if(p){scene.remove(p.m);cols.splice(cols.indexOf(p.c),1);plats[i]=null}})}
+function exitMods(){mods=false;Object.keys(on).forEach(k=>on[k]&&setMod(k));clearPlats();openPanel(false)}
+function openPanel(v){if(panel)scene.remove(panel);panel=null;menuOpen=v;if(!v)return;
+const items=(mods?[['Long arms','arms'],['Platforms (grip)','plat'],['Low gravity','moon'],['Super speed','speed'],['Fly (hold A)','fly']].map(([t,k])=>[t+(on[k]?' ON':''),()=>setMod(k)]):[]).concat([['Color',nextHue],...(mods?[['Exit mods',()=>{exitMods();return true}]]:[]),['Close',()=>true]]);
+panel=new T.Group();items.forEach(([text,fn],i)=>{const c=document.createElement('canvas');c.width=256;c.height=112;const x=c.getContext('2d');x.fillStyle=/ON$/.test(text)?'#1f9d4c':'#2b2150';x.fillRect(0,0,256,112);x.fillStyle='#fff';x.font='bold 26px sans-serif';x.textAlign='center';x.fillText(text,128,66);
+const m=new T.Mesh(new T.PlaneGeometry(.24,.105),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),side:T.DoubleSide,fog:false}));m.position.set((i%2-.5)*.27,.2-Math.floor(i/2)*.13,0);m.fn=fn;panel.add(m)});
+const h=head(),d=cam.getWorldDirection(V()).setY(0).normalize();panel.position.copy(h).addScaledVector(d,.75);panel.position.y-=.3;panel.lookAt(h.x,panel.position.y,h.z);scene.add(panel)}
+function vrExtras(dt){const src=ren.xr.getSession().inputSources;cool2-=dt;let y=false;
+hands.forEach((x,i)=>{const s=src[i];if(!s||!s.gamepad)return;const b=s.gamepad.buttons,down=n=>!!(b[n]&&b[n].pressed);if(s.handedness=='left'&&down(5))y=true;
+if(mods&&on.fly&&s.handedness=='right'&&down(4))vel.copy(cam.getWorldDirection(V()).multiplyScalar(6));
+if(mods&&on.plat&&down(1)){if(!plats[i]){const p=x.last.clone();p.y-=.11;const m=new T.Mesh(new T.BoxGeometry(.34,.07,.34),new T.MeshBasicMaterial({color:NEON[i+1]}));m.position.copy(p);scene.add(m);const c={t:'b',min:p.clone().sub(V(.17,.035,.17)),max:p.clone().add(V(.17,.035,.17))};cols.push(c);plats[i]={m,c}}}
+else if(plats[i]){scene.remove(plats[i].m);cols.splice(cols.indexOf(plats[i].c),1);plats[i]=null}});
+if(y&&!yb)openPanel(!menuOpen);yb=y;
+if(panel&&cool2<=0){panel.updateMatrixWorld(true);for(const m of panel.children){const p=m.getWorldPosition(V());if(hands.some(x=>x.last.distanceTo(p)<.11)){cool2=.7;const close=m.fn();openPanel(!close&&menuOpen);break}}}}
+/* online play: peer-to-peer, first player in a room hosts */
+let peer=null,online=0,host=false,round=0,seen=-1,sendT=0;const conns=[],others={};
+function drop(id){const o=others[id];if(o){scene.remove(o.g,...o.h);delete others[id]}}
+function leave(){if(peer)peer.destroy();peer=null;online=0;host=false;seen=-1;conns.length=0;Object.keys(others).forEach(drop);bots.forEach(b=>b.g.visible=true);msg=''}
+function hook(c){c.on('open',()=>conns.push(c));c.on('close',()=>{conns.splice(conns.indexOf(c),1);drop(c.peer);if(!host){leave();$('#hud').textContent='The host left. Join the room again.'}});
+c.on('data',d=>{if(host){d.id=c.peer;d.host=false;conns.forEach(o=>o!=c&&o.send(d))}receive(d)})}
+function join(n){leave();const id='monke-tag-jak3-room-'+n,o=window.PEER_OPTS||{};$('#hud').textContent='Connecting…';
+const fail=e=>{leave();$('#hud').textContent='Online failed: '+e.type};
+peer=new Peer(id,o);peer.on('open',()=>{host=true;online=n;start(map=='shroom'?'shroom':mode)});peer.on('connection',hook);
+peer.on('error',e=>{if(e.type!='unavailable-id')return fail(e);peer.destroy();peer=new Peer(o);peer.on('error',fail);peer.on('open',()=>{online=n;hook(peer.connect(id))})})}
+async function make(id){const o=others[id]={g:new T.Group(),h:[0,1].map(()=>add(new T.SphereGeometry(.09,10,8),mat(0x444444),0,-9,0)),p:V(),ready:false};scene.add(o.g);o.a=await model(bytes,[]);o.l=await model(lava,[]);o.g.add(o.a,o.l);o.ready=true}
+function receive(d){if(d.host){if(d.round!=seen){seen=d.round;startBase(d.map=='shroom'?'shroom':d.mode)}grace=d.grace;if(d.pick==peer.id&&!me.inf&&d.grace<=0)me.inf=true}
+if(!others[d.id])make(d.id);const o=others[d.id];o.p.fromArray(d.p);o.inf=d.inf;if(!o.ready)return;o.g.position.set(o.p.x,o.p.y-1,o.p.z);o.g.rotation.y=d.ry;o.a.visible=!d.inf;o.l.visible=d.inf;tint(o.a,HUES[d.hue]);o.h.forEach((s,i)=>{s.position.fromArray(d.h[i]);s.material.color.set(HUES[d.hue])})}
+let pick=null;
+function net(dt){if(!online)return;const ids=Object.keys(others),h=head();bots.forEach(b=>b.g.visible=false);
+msg='Room '+online+' · '+(ids.length+1)+' players'+(mode=='tag'?(grace>0?' · tag soon':me.inf?' · INFECTED':' · run!'):'');
+if(mode=='tag'&&grace<=0){if(!me.inf&&ids.some(i=>others[i].inf&&others[i].p.distanceTo(h)<.9))me.inf=true;
+if(host&&ids.length){const all=[null,...ids],inf=all.filter(i=>i?others[i].inf:me.inf);if(!inf.length){if(!pick||(pick!='me'&&!others[pick])){const p=all[Math.random()*all.length|0];pick=p||'me'}if(pick=='me')me.inf=true}else if(inf.length==all.length&&!cool2x){cool2x=true;setTimeout(()=>{cool2x=false;if(host)start(map=='shroom'?'shroom':'tag')},5000)}}}
+if((sendT-=dt)>0)return;sendT=.066;const d=cam.getWorldDirection(V());
+const data={id:peer.id,host,round,map,mode,grace,pick,p:h.toArray(),ry:Math.atan2(d.x,d.z),inf:me.inf,hue,h:hands.map(x=>ren.xr.isPresenting?x.last.toArray():[0,-9,0])};conns.forEach(c=>c.open&&c.send(data))}
+let cool2x=false;
+/* hooks into the game */
+const startBase=start;start=m=>{if(mods&&ren.xr.isPresenting)return;if(online&&!host)return;round++;pick=null;startBase(m)};
+const botsBase=updateBots;updateBots=dt=>{if(!online)botsBase(dt)};
+const sproutsBase=updateSprouts;updateSprouts=dt=>{sproutsBase(dt);light(dt);if(ren.xr.isPresenting)vrExtras(dt);net(dt);if(body_)tint(body_.g,HUES[hue])};
+const bar2=document.createElement('div');$('#menu').appendChild(bar2);
+const btn2=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;bar2.appendChild(b)};
+btn2('Change color',e=>{nextHue();e.target.style.background='#'+HUES[hue].toString(16).padStart(6,'0')});
+btn2('VR Mods',()=>{leave();exitMods();startBase('chill');mods=true;$('#vr').onclick()});
+[1,2,3].forEach(n=>btn2('Online room '+n,()=>{exitMods();join(n)}));btn2('Leave online',()=>{leave();startBase('chill')});
+document.querySelectorAll('[data-m]').forEach(b=>b.addEventListener('click',()=>exitMods(),true));
+$('#menu').style.cssText='top:8%;max-height:80%;overflow:auto';
+</script>
+<script>
+/* mushroom map: cap undersides, slopes, vines */
+const capMeshes=[],m4=new T.Matrix4(),vines=[];
+scene.traverse(o=>{if(o.isMesh&&o.geometry.type=='SphereGeometry'&&o.geometry.parameters.thetaLength<2){o.material.side=T.DoubleSide;if(o.isInstancedMesh)capMeshes.push(o)}});
+const gill=new T.CircleGeometry(.99,20);gill.rotateX(Math.PI/2);
+/* gills under every cap; vines hang from the big ones */
+capMeshes.length=0;const big=[];scene.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh&&o.geometry.type=='SphereGeometry'&&o.geometry.parameters.thetaLength<2&&o.geometry.parameters.radius>=2)big.push(o)});
+big.forEach(c=>{const r=c.geometry.parameters.radius,gg=new T.CircleGeometry(r*.99,20);gg.rotateX(Math.PI/2);c.add(new T.Mesh(gg,new T.MeshStandardMaterial({color:0xffe2c4,emissive:c.material.color,emissiveIntensity:.5,side:T.DoubleSide})));
+const p=c.position,dx=200-p.x,dz=-p.z,d=Math.hypot(dx,dz);if(r==2&&d>3)vines.push({x:p.x+dx/d*1.8,z:p.z+dz/d*1.8,top:p.y+1.1})});
+MOUNDS.forEach(([x,z,r,h])=>{const m=new T.Mesh(new T.ConeGeometry(r,h,40,1,true),mat(0x5b3f8c,{flatShading:false}));m.position.set(x,h/2,z);m.receiveShadow=true;scene.add(m)});
+const vineMat=mat(0x2fbf6a,{emissive:col(0x1f8a50),emissiveIntensity:.7});
+vines.forEach(v=>{const s=new T.Mesh(new T.CylinderGeometry(.06,.06,v.top,6),vineMat);s.position.set(v.x,v.top/2,v.z);scene.add(s);for(let y=.4;y<v.top;y+=.45){const l=new T.Mesh(new T.SphereGeometry(.13,6,4),vineMat);l.scale.set(1,.25,.6);l.position.set(v.x+Math.sin(y*7)*.12,y,v.z+Math.cos(y*7)*.12);l.rotation.y=y*7;scene.add(l)}});
+const nearVine=(p,r)=>map=='shroom'&&vines.find(v=>Math.hypot(p.x-v.x,p.z-v.z)<r&&p.y<v.top+.3);
+const holds=[null,null];let climbing=false;
+const vrBase=vrMove;vrMove=dt=>{if(!calib){vrBase(dt);return}const h=head(),src=ren.xr.getSession().inputSources,mv=V();let n=0;
+hands.forEach((x,i)=>{const s=src[i],b=s&&s.gamepad&&s.gamepad.buttons[1],p=x.c.getWorldPosition(V()).sub(h).multiplyScalar(reach);if(p.length()>1.5)p.setLength(1.5);p.add(h);
+if(!b||!b.pressed){holds[i]=null;return}if(!holds[i]&&nearVine(p,.4))holds[i]=p.clone();if(holds[i]){mv.add(holds[i]).sub(p);x.last.copy(holds[i]);x.o.position.copy(x.last);n++}});
+if(!n){if(climbing){climbing=false;hands.forEach(x=>x.init=false);hist.length=0}vrBase(dt);return}
+climbing=true;mv.divideScalar(n);rig.position.add(mv);const fh=head(),fl=height(fh.x,fh.z);if(rig.position.y<fl)rig.position.y=fl;rig.updateMatrixWorld(true);vel.copy(mv).divideScalar(dt).clampLength(0,6)};
+const flatBase=flatMove;flatMove=dt=>{if((jy<-.3||keys.KeyW)&&nearVine(rig.position,.75))vel.y=3;flatBase(dt)};
+</script>
+<script>
+/* VR computer: colors and online rooms, touched with your hands */
+const pc=new T.Group(),NAMES=['White','Red','Blue','Green','Yellow','Purple','Pink','Black'];pc.rotation.y=Math.PI/4;scene.add(pc);
+function panelMesh(w,h,cw,ch){const c=document.createElement('canvas');c.width=cw;c.height=ch;const t=new T.CanvasTexture(c),m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:t,fog:false,side:T.DoubleSide}));m.draw=(lines,bg,size)=>{const x=c.getContext('2d');x.fillStyle=bg;x.fillRect(0,0,cw,ch);x.fillStyle='#fff';x.font='bold '+size+'px monospace';x.textAlign='center';lines.forEach((l,i)=>x.fillText(l,cw/2,ch/2+(i-(lines.length-1)/2)*size*1.4+size/3));t.needsUpdate=true};pc.add(m);return m}
+const dark=mat(0x2c2f36),part=(w,h,d,y,z)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),dark);m.position.set(0,y,z);m.castShadow=true;pc.add(m)};
+part(.95,.55,.05,1.2,-.05);part(.12,.95,.1,.47,-.1);part(.6,.06,.4,.03,-.1);part(.95,.6,.04,.63,-.05);
+const screen=panelMesh(.86,.46,512,274);screen.position.set(0,1.2,-.02);
+const keysPc=[];function key(text,bg,x,y,fn){const m=panelMesh(.24,.13,192,104);m.position.set(x,y,.01);m.draw([text],bg,30);m.fn=fn;keysPc.push(m)}
+key('COLOR','#7a2fc0',0,.82,nextHue);
+[1,2,3].forEach(n=>key('ROOM '+n,'#1f6fd0',(n-2)*.29,.65,()=>{exitMods();join(n)}));
+key('LEAVE','#c0392b',0,.48,()=>{leave();exitMods();startBase('chill')});
+let wait=0,was=false,shownPc='';
+const pcBase=updateSprouts;updateSprouts=dt=>{pcBase(dt);pc.position.set(CX-1.6,0,-1.6);wait-=dt;
+const lines=!ren.xr.isPresenting?['MONKE PC','Use in VR']:['MONKE PC','Color: '+NAMES[hue],online?'Room '+online+(host?' (host)':''):peer?'Connecting...':'Offline',online?(Object.keys(others).length+1)+' players':'Touch a button'];
+const k=lines.join('|');if(k!=shownPc){shownPc=k;screen.draw(lines,'#0b3d2a',34)}
+if(!ren.xr.isPresenting)return;pc.updateMatrixWorld(true);
+const hit=keysPc.find(m=>{const p=m.getWorldPosition(V());return hands.some(x=>x.last.distanceTo(p)<.12)});
+if(hit&&!was&&wait<=0){wait=.8;hit.fn()}was=!!hit};
 </script>
