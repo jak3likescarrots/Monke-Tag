@@ -172,10 +172,9 @@ if(x.last.distanceTo(to)>1)x.last.copy(to);const ly=x.c.position.y;if(hit&&!x.to
 x.touch=touching&&!!hit;x.o.position.copy(x.last)}
 hist.push(rig.position.clone().sub(lastPos).divideScalar(dt));lastPos.copy(rig.position);if(hist.length>8)hist.shift();
 if(hands.some(x=>x.touch)){const a=V();hist.forEach(v=>a.add(v));a.divideScalar(8);if(a.length()>.4)vel.copy(a.multiplyScalar(JM).clampLength(0,JMAX))}
-/* wall run: pressing a wall while moving carries you along and up it */
-const run=hist.reduce((a,v)=>a.add(v),V()).divideScalar(hist.length||1);
-for(const x of hands){const wall=!!(x.hit&&x.wn&&Math.abs(x.wn.y)<.35);if(wall){wallT=.45;const t=run.clone().addScaledVector(x.wn,-run.dot(x.wn)).setY(0);
-if(!x.wall&&t.length()>.9){vel.copy(t.multiplyScalar(1.25).clampLength(0,JMAX));vel.y=Math.max(3.4,run.y);kick=.22}}x.wall=wall}
+/* trees and walls don't hold your hands: touching one launches you up it */
+for(const x of hands){if(kick<=0&&x.hit&&x.wn&&Math.abs(x.wn.y)<.35){const run=hist.reduce((a,v)=>a.add(v),V()).divideScalar(hist.length||1),t=run.addScaledVector(x.wn,-run.dot(x.wn)).setY(0).clampLength(0,JMAX);
+vel.copy(t).addScaledVector(x.wn,.4);vel.y=5.2;kick=.2;wallT=.45;x.touch=false;hist.length=0}}
 let turn=0,press=false;for(const s of ren.xr.getSession().inputSources){const g=s.gamepad;if(!g)continue;if(s.handedness=='right'){turn=g.axes[2]||0;const up=g.axes[3]||0;if(Math.abs(up)>.7&&Math.abs(turn)<.5)reach=Math.max(1,Math.min(1.9,reach-up*.4*dt))}
 if(g.buttons[4]&&g.buttons[4].pressed)press=true}
 if(Math.abs(turn)>.7){if(snap){const a=turn>0?-Math.PI/4:Math.PI/4,c=head().setY(rig.position.y);rig.position.sub(c).applyAxisAngle(V(0,1,0),a).add(c);rig.rotation.y+=a;vel.applyAxisAngle(V(0,1,0),a);hands.forEach(x=>x.init=false);snap=false}}else snap=true;
