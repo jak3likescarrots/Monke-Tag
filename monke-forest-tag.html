@@ -434,10 +434,10 @@ if(n==1){p(new T.CylinderGeometry(.14,.14,.24,12),0x222222,0,.12);p(new T.Cylind
 if(n==2)p(new T.CylinderGeometry(.17,.13,.12,6,1,true),0xffd23f,0,.06);if(n==3)p(new T.ConeGeometry(.12,.3,10),0xff3fa8,0,.15);
 if(n==4)[-1,1].forEach(s=>p(new T.ConeGeometry(.05,.2,8),0xd02020,s*.14,.08));if(n==5){p(new T.TorusGeometry(.16,.025,8,24),0xfff1a0,0,.2);g.children[0].rotation.x=Math.PI/2}return g}
 const nextHat=()=>{hat=(hat+1)%HATS.length;try{localStorage.hat=hat}catch(e){}};
-function wear(o,n,parent){if(o.hatN===n)return;if(o.hatM)parent.remove(o.hatM);o.hatN=n;o.hatM=hatMesh(n);o.hatM.position.set(0,1.17,body_?Math.max(0,body_.eye.z-.1):0);parent.add(o.hatM)}
+function wear(o,n,parent){if(o.hatN===n&&o.hatM.parent===parent)return;if(o.hatM)o.hatM.parent&&o.hatM.parent.remove(o.hatM);o.hatN=n;o.hatM=hatMesh(n);o.hatM.position.set(0,1.17,body_?Math.max(0,body_.eye.z-.1):0);parent.add(o.hatM)}
 /* online players: same skeleton as yours, so arms and fingers move */
 const handData=()=>ren.xr.isPresenting?hands.map((x,i)=>{const s=ren.xr.getSession().inputSources[i],b=(s&&s.gamepad&&s.gamepad.buttons)||[];return{p:x.last.toArray(),q:x.c.getWorldQuaternion(Q()).toArray(),s:s?s.handedness:'none',b:[b[0]?b[0].value:0,b[1]?b[1].value:0,b[3]&&b[3].touched?1:0]}}):[];
-make=async id=>{const o=others[id]={g:new T.Group(),h:[],p:V(),ready:false};scene.add(o.g);const mine=body_;await buildBody();o.body=body_;body_=mine;o.body.g.visible=true;o.l=await model(lava,[]);scene.add(o.l);o.ready=true};
+make=async id=>{const o=others[id]={g:new T.Group(),h:[],p:V(),ready:false};scene.add(o.g);const mine=body_;await buildBody();o.body=body_;body_=mine;o.body.g.visible=true;o.l=new T.Group();o.l.add(await model(lava,[]));scene.add(o.l);o.ready=true};
 receive=d=>{if(!peer||!online)return;if(d.host){if(d.round!=seen){seen=d.round;XMAP=d.xm;startBase(d.map=='shroom'?'shroom':d.mode)}grace=d.grace;if(d.pick==peer.id&&!me.inf&&d.grace<=0)me.inf=true}
 if(!others[d.id])make(d.id);const o=others[d.id];o.p.fromArray(d.p);o.inf=d.inf;if(!o.ready)return;const B=o.body,e=B.eye,k=1,fwd=V(Math.sin(d.ry),0,Math.cos(d.ry));
 for(const g of[B.g,o.l]){g.position.copy(o.p).addScaledVector(fwd,-(e.z+.08)*k);g.position.y-=e.y*k;g.rotation.y=d.ry;g.scale.setScalar(k)}
