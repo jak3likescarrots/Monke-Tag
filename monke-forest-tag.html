@@ -93,13 +93,14 @@ many(new T.CylinderGeometry(.8,1,1,5),wood,tr,false);many(new T.ConeGeometry(1,1
 const puffs=[];for(let i=0;i<30;i++){const x=rnd()*100-50,z=rnd()*130-90,y=23+rnd()*8;for(let j=0;j<5;j++){const w=1.6+rnd()*2;puffs.push([x+j*1.8-3.6,y+rnd(),z+rnd()*2,w,w*.45,w*.8])}}
 const cloudMat=new T.MeshStandardMaterial({color:0xffffff,emissive:0x777f88,fog:false,flatShading:true}),clouds=many(new T.IcosahedronGeometry(1,1),cloudMat,puffs,false);clouds.receiveShadow=false;scene.add(sun.target);
 /* push a sphere out of the world; returns contact normal or null */
-function push(p,r){let n=null;const out=(nx,ny,nz,d)=>{n=V(nx,ny,nz);p.addScaledVector(n,d)};
+function push(p,r){const a=push1(p,r),b=a&&push1(p,r);return b||a}
+function push1(p,r){let n=null;const out=(nx,ny,nz,d)=>{n=V(nx,ny,nz);p.addScaledVector(n,d)};
 const gy=height(p.x,p.z);if(p.y<gy+r){const sx=(height(p.x+.3,p.z)-height(p.x-.3,p.z))/.6,sz=(height(p.x,p.z+.3)-height(p.x,p.z-.3))/.6;n=V(-sx,1,-sz).normalize();p.y=gy+r}
 if(p.x>100){const e=Math.hypot(p.x-200,p.z);if(e>22-r)out(-(p.x-200)/e,0,-p.z/e,e-22+r)}else if(r>.15){const w=fence(p,r);if(w)n=w}
 for(const c of cols){
-if(c.t=='c'){const dx=p.x-c.x,dz=p.z-c.z,d=Math.hypot(dx,dz)||1e-4;if(d<c.r+r&&p.y<c.h)out(dx/d,0,dz/d,c.r+r-d)}
+if(c.t=='c'){const dx=p.x-c.x,dz=p.z-c.z,d=Math.hypot(dx,dz)||1e-4;const cr=c.r*1.08;if(d<cr+r&&p.y<c.h)out(dx/d,0,dz/d,cr+r-d)}
 else{const q=c.t=='s'?c.c:p.clone().clamp(c.min,c.max),v=p.clone().sub(q),d=v.length(),m=(c.t=='s'?c.r:0)+r;
-if(d<m){if(d<1e-4)out(0,1,0,c.max?c.max.y-p.y+r:m);else{v.divideScalar(d);out(v.x,v.y,v.z,m-d)}}}}
+if(d<m){if(d<1e-4){if(!c.max)out(0,1,0,m);else{const o=[[c.max.x-p.x,1,0,0],[p.x-c.min.x,-1,0,0],[c.max.y-p.y,0,1,0],[p.y-c.min.y,0,-1,0],[c.max.z-p.z,0,0,1],[p.z-c.min.z,0,0,-1]].sort((a,b)=>a[0]-b[0])[0];out(o[1],o[2],o[3],o[0]+r)}}else{v.divideScalar(d);out(v.x,v.y,v.z,m-d)}}}}
 return n}
 function sweep(from,to,r){const s=Math.max(1,Math.ceil(from.distanceTo(to)/.04)),d=to.clone().sub(from).divideScalar(s),p=from.clone();
 for(let i=0;i<s;i++){p.add(d);const n=push(p,r);if(n)return{p,n}}return null}
@@ -149,37 +150,35 @@ if(me.inf&&bots.every(b=>b.inf)){msg='Everyone infected! You lasted '+Math.floor
 /* VR arm locomotion, ported from GorillaLocomotion Player.cs */
 const hands=[0,1].map(i=>{const c=ren.xr.getControllerGrip(i);rig.add(c);const o=add(new T.SphereGeometry(.07,12,8),mat(0x3a3a40),0,-9,0);return{c,o,last:V(),touch:false,init:false}});
 const hist=[];let lastHead=V(),snap=true,btn=false;
-function vrMove(dt){if(cam.position.y>.3&&(!calib||cam.position.y>tall+.02)){tall=cam.position.y;off.position.y=(body_?body_.eye.y:1)-tall;rig.updateMatrixWorld(true);if(!calib)hands.forEach(x=>x.init=false);calib=true}if(!calib)return;let h=head();const real=x=>{const p=x.c.getWorldPosition(V()).sub(h).multiplyScalar(1.35);if(p.length()>1.5)p.setLength(1.5);return p.add(h)};
-if(hands.some(x=>!x.init)){hands.forEach(x=>{x.last.copy(real(x));x.init=true});lastHead.copy(h)}
-const start_=rig.position.clone(),moves=[];
-for(const x of hands){const to=real(x);to.y-=19.6*dt*dt;const lifting=x.touch&&x.n&&x.n.y>.7&&(x.c.position.y-x.py)/dt>.3;const hit=lifting?null:sweep(x.last,to,.06);
-if(hit){moves.push((x.touch?x.last:hit.p).clone().sub(real(x)));vel.set(0,0,0)}x.hit=!!hit;x.n=hit&&hit.n}
-const mv=V();moves.forEach(m=>mv.add(m));if(moves.length>1)mv.multiplyScalar(.5);
-if(!moves.length){vel.y-=9.8*dt;mv.copy(vel).multiplyScalar(dt)}
-/* gravity: resting hands don't hold you up, only a real downward push does */
-const held=hands.filter(x=>x.hit);
-if(held.length&&held.every(x=>x.n.y>.7)){const lift=Math.max(0,...held.map(x=>((x.py??x.c.position.y)-x.c.position.y)*1.35));
-if(lift>.25*dt){fall=0;mv.y=Math.min(mv.y,lift)}else{fall-=9.8*dt;mv.y=fall*dt}}else fall=0;
+function vrMove(dt){if(cam.position.y>.3&&(!calib||cam.position.y>tall+.02)){tall=cam.position.y;off.position.y=(body_?body_.eye.y:1)-tall;rig.updateMatrixWorld(true);if(!calib)hands.forEach(x=>x.init=false);calib=true}if(!calib)return;
+/* Official GorillaLocomotion (Player.cs) with the values from your prefab */
+let h=head();const cur=x=>{const p=x.c.getWorldPosition(V()).sub(h).multiplyScalar(reach);if(p.length()>1.5)p.setLength(1.5);return p.add(h)};
+const cast=(from,to,slip)=>{const a=sweep(from,to,.05);if(!a)return null;const rest=to.clone().sub(a.p);rest.addScaledVector(a.n,-rest.dot(a.n)).multiplyScalar(slip);const end=a.p.clone().add(rest),b=sweep(a.p,end,.05);return{p:b?b.p:end,n:a.n}};
+if(hands.some(x=>!x.init)){hands.forEach(x=>{x.last.copy(cur(x));x.init=true});lastHead.copy(h);lastPos.copy(rig.position)}
+const mv=V(),first=[];
+for(const x of hands){const to=cur(x);to.y-=19.6*dt*dt;const hit=cast(x.last,to,.001);x.hit=!!hit;if(hit){first.push((x.touch?x.last:hit.p).clone().sub(cur(x)));vel.set(0,0,0)}}
+first.forEach(m=>mv.add(m));if(hands.every(x=>x.hit||x.touch))mv.multiplyScalar(.5);
+vel.y-=9.8*dt;mv.addScaledVector(vel,dt);
+/* head may not pass through anything */
+const goal=h.clone().add(mv),hh=sweep(lastHead,goal,.15);if(hh){const slide=goal.clone().sub(hh.p);slide.addScaledVector(hh.n,-slide.dot(hh.n)).multiplyScalar(.9);const end=hh.p.clone().add(slide);push(end,.15);mv.copy(end.sub(h));const d=vel.dot(hh.n);if(d<0)vel.addScaledVector(hh.n,-d)}
 rig.position.add(mv);rig.updateMatrixWorld(true);
-if(rig.position.y<=height(head().x,head().z)+.001)fall=0;
-const hp=head(),fix=hp.clone(),n=push(fix,.2);if(n){rig.position.add(fix.sub(hp));const d=vel.dot(n);if(d<0)vel.addScaledVector(n,-d)}
-const body=head();body.y-=.55;const bf=body.clone();if(body.y>rig.position.y&&push(bf,.2))rig.position.add(bf.sub(body));
+const chest=head();chest.y-=.55;const cf=chest.clone();if(chest.y>rig.position.y&&push(cf,.15))rig.position.add(cf.sub(chest));
 const fh=head(),fl=height(fh.x,fh.z);if(rig.position.y<fl){rig.position.y=fl;vel.y=Math.max(0,vel.y)}
-rig.updateMatrixWorld(true);h=head();
-for(const x of hands){const to=real(x),hit=x.hit&&sweep(x.last,to,.06);
-if(hit){const rest=to.clone().sub(hit.p);rest.addScaledVector(hit.n,-rest.dot(hit.n));x.last.copy(hit.p).addScaledVector(rest,.03)}else x.last.copy(to);
+rig.updateMatrixWorld(true);h=head();lastHead.copy(h);
+const both=hands.every(x=>x.hit||x.touch);
+for(const x of hands){const to=cur(x),hit=cast(x.last,to,both?.03:.001);const touching=!!(x.hit||hit);x.last.copy(hit?hit.p:to);
 if(x.last.distanceTo(to)>1)x.last.copy(to);const ly=x.c.position.y;if(hit&&!x.touch&&hit.n.y>.7&&(x.py-ly)/dt>1.2)sprout(hit.p.x,hit.p.z);x.py=ly;
-x.touch=!!hit;x.o.position.copy(x.last)}
-hist.push(rig.position.clone().sub(start_).divideScalar(dt));if(hist.length>5)hist.shift();
-if(hands.some(x=>x.touch)){const a=V();hist.forEach(v=>a.add(v));a.divideScalar(hist.length);if(a.length()>.3)vel.copy(a.multiplyScalar(1.6).clampLength(0,8))}
-let turn=0,press=false;for(const s of ren.xr.getSession().inputSources){const g=s.gamepad;if(!g)continue;if(s.handedness=='right')turn=g.axes[2]||0;
+x.touch=touching&&!!hit;x.o.position.copy(x.last)}
+hist.push(rig.position.clone().sub(lastPos).divideScalar(dt));lastPos.copy(rig.position);if(hist.length>8)hist.shift();
+if(hands.some(x=>x.touch)){const a=V();hist.forEach(v=>a.add(v));a.divideScalar(8);if(a.length()>.4)vel.copy(a.multiplyScalar(1.1).clampLength(0,6.5))}
+let turn=0,press=false;for(const s of ren.xr.getSession().inputSources){const g=s.gamepad;if(!g)continue;if(s.handedness=='right'){turn=g.axes[2]||0;const up=g.axes[3]||0;if(Math.abs(up)>.7&&Math.abs(turn)<.5)reach=Math.max(1,Math.min(1.9,reach-up*.4*dt))}
 if(g.buttons[4]&&g.buttons[4].pressed)press=true}
 if(Math.abs(turn)>.7){if(snap){const a=turn>0?-Math.PI/4:Math.PI/4,c=head().setY(rig.position.y);rig.position.sub(c).applyAxisAngle(V(0,1,0),a).add(c);rig.rotation.y+=a;vel.applyAxisAngle(V(0,1,0),a);hands.forEach(x=>x.init=false);snap=false}}else snap=true;
 let ti=0;for(const q of ren.xr.getSession().inputSources){const b=q.gamepad&&q.gamepad.buttons[0],on=!!(b&&b.pressed);if(on&&!trig[ti]){const d=cam.getWorldDirection(V()).setY(0).normalize(),h=head();sprout(h.x+d.x*2,h.z+d.z*2)}trig[ti++]=on}
 if(press&&!btn)start(map=='shroom'?'chill':mode=='tag'?'shroom':'tag');btn=press}
-const trig=[];
+const trig=[],lastPos=V();
 /* gorilla height and your own body */
-const off=new T.Group();rig.add(off);off.add(cam,...hands.map(h=>h.c));let calib=false,tall=0,fall=0;
+const off=new T.Group();rig.add(off);off.add(cam,...hands.map(h=>h.c));let reach=1.3,calib=false,tall=0,fall=0;
 const skins=[];
 /* bake a model to a plain mesh so its arms can be bent to the controllers */
 async function skin(buf){const w=await model(buf,[]);w.updateMatrixWorld(true);const g=new T.Group(),parts=[],v=V();
@@ -210,7 +209,7 @@ function driveHands(){const srcs=ren.xr.getSession().inputSources;
 hands.forEach((x,i)=>{const src=srcs[i];if(!src||!body_.arms[src.handedness])return;const A=body_.arms[src.handedness],gq=x.c.getWorldQuaternion(Q());
 const point=V(0,-.6,-.8).applyQuaternion(gq),palm=V(src.handedness=='left'?1:-1,0,0).applyQuaternion(gq),target=x.last.clone().addScaledVector(point,-.1);
 const sh=wp(A.up),len=sh.distanceTo(wp(A.fore))+wp(A.fore).distanceTo(wp(A.hand));
-A.up.scale.multiplyScalar(Math.max(1,Math.min(1.8,sh.distanceTo(target)/len)));A.up.updateMatrixWorld(true);
+A.up.scale.multiplyScalar(Math.max(1,Math.min(2.2,sh.distanceTo(target)/len)));A.up.updateMatrixWorld(true);
 for(let k=0;k<8;k++)for(const o of[A.fore,A.up]){const p=wp(o);aim(o,wp(A.hand).sub(p),target.clone().sub(p))}
 const mid=A.fingers[1][0];aim(A.hand,wp(mid).sub(wp(A.hand)),point);
 const flat=v=>v.addScaledVector(point,-v.dot(point));aim(A.hand,flat(wp(A.fingers[2][0]).sub(wp(A.hand))),flat(V(0,.3,-1).applyQuaternion(gq)));
