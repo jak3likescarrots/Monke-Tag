@@ -73,7 +73,7 @@ const MOUNDS=[[192,-8,5,2.4],[209,7,6,3],[190,9,4,1.8],[212,-7,4.5,2.2],[200,15,
 const height=(x,z)=>{if(x>100)return Math.max(0,...MOUNDS.map(([a,b,r,h])=>h*(1-Math.hypot(x-a,z-b)/r)));const dx=x-GX,dz=z-MZ,d=Math.hypot(dx,dz);if(d>26)return 0;const t=rings(dx,dz);if(d>=ringR(t[0]))return 0;
 for(let i=0;i<4;i++)if(d>=ringR(t[i+1])){const u=Math.max(0,Math.min(1,(ringR(t[i])-1.7-d)/2.6));return ringH(t[i])+(ringH(t[i+1])-ringH(t[i]))*u}return H};
 /* keep bodies on the forest floor, the walkway, the trail or the summit */
-function fence(p,r){const e=Math.hypot(p.x,p.z)||1,f=Math.min(1,(R-r)/e),list=[[p.x*f,p.z*f]];const cl=(v,a,b)=>Math.max(a,Math.min(b,v));list.push([cl(p.x,-62+r,-28-r),cl(p.z,-14+r,14-r)],[cl(p.x,-29,-20),cl(p.z,-2+r,2-r)]);
+function fence(p,r){const e=Math.hypot(p.x,p.z)||1,f=Math.min(1,(R-r)/e),list=[[p.x*f,p.z*f]];const cl=(v,a,b)=>Math.max(a,Math.min(b,v));{const d=Math.hypot(p.x,p.z-52)||1,f=Math.min(1,(17.3-r)/d);list.push([p.x*f,52+(p.z-52)*f],[cl(p.x,-1.3,1.3),cl(p.z,20,36)])}list.push([cl(p.x,-62+r,-28-r),cl(p.z,-14+r,14-r)],[cl(p.x,-29,-20),cl(p.z,-2+r,2-r)]);
 if(mode=='chill'){const dx=p.x-GX,dz=p.z-MZ,d=Math.hypot(dx,dz)||1e-4,at=q=>[GX+dx/d*q,MZ+dz/d*q];list.push([Math.max(GX-1.5,Math.min(GX+1.5,p.x)),Math.max(MZ+19,Math.min(-20,p.z))],at(Math.min(d,4)));
 for(const t of rings(dx,dz))if(t>=0&&t<=TM){const q=ringR(t);list.push(at(Math.max(q-1.4+r,Math.min(q+1.4-r,d))))}}
 let best,bd=1e9;for(const c of list){const m=Math.hypot(c[0]-p.x,c[1]-p.z);if(m<bd){bd=m;best=c}}
@@ -287,16 +287,16 @@ const a=spores.geometry.attributes.position;for(let i=0;i<a.count;i++)a.setY(i,(
 /* VR mods and poke panel */
 function setMod(k){on[k]=!on[k];reach=on.arms?1.9:1.3;GRAV=on.moon?3:9.8;JM=on.speed?1.7:1.1;JMAX=on.speed?11:6.5}
 function clearPlats(){plats.forEach((p,i)=>{if(p){scene.remove(p.m);cols.splice(cols.indexOf(p.c),1);plats[i]=null}})}
-function exitMods(){mods=false;Object.keys(on).forEach(k=>on[k]&&setMod(k));clearPlats();openPanel(false)}
+function exitMods(){mods=false;if(!window.owner)Object.keys(on).forEach(k=>on[k]&&setMod(k));clearPlats();openPanel(false)}
 function openPanel(v){if(panel)scene.remove(panel);panel=null;menuOpen=v;if(!v)return;
-const items=(mods?[['Long arms','arms'],['Platforms (grip)','plat'],['Low gravity','moon'],['Super speed','speed'],['Fly (click stick)','fly'],['Noclip (hold B)','noclip']].map(([t,k])=>[t+(on[k]?' ON':''),()=>setMod(k)]):[]).concat([['Color',nextHue],...(mods?[['Exit mods',()=>{exitMods();return true}]]:[]),['Close',()=>true]]);
+const items=((mods||window.owner)?[['Long arms','arms'],['Platforms (grip)','plat'],['Low gravity','moon'],['Super speed','speed'],['Fly (click stick)','fly'],['Noclip (hold B)','noclip']].map(([t,k])=>[t+(on[k]?' ON':''),()=>setMod(k)]):[]).concat([['Color',nextHue],...(mods?[['Exit mods',()=>{exitMods();return true}]]:[]),['Close',()=>true]]);
 panel=new T.Group();items.forEach(([text,fn],i)=>{const c=document.createElement('canvas');c.width=256;c.height=112;const x=c.getContext('2d');x.fillStyle=/ON$/.test(text)?'#1f9d4c':'#2b2150';x.fillRect(0,0,256,112);x.fillStyle='#fff';x.font='bold 26px sans-serif';x.textAlign='center';x.fillText(text,128,66);
 const m=new T.Mesh(new T.PlaneGeometry(.24,.105),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),side:T.DoubleSide,fog:false}));m.position.set((i%2-.5)*.27,.2-Math.floor(i/2)*.13,0);m.fn=fn;panel.add(m)});
 const h=head(),d=cam.getWorldDirection(V()).setY(0).normalize();panel.position.copy(h).addScaledVector(d,.75);panel.position.y-=.3;panel.lookAt(h.x,panel.position.y,h.z);scene.add(panel)}
 function vrExtras(dt){const src=ren.xr.getSession().inputSources;cool2-=dt;let y=false;
 hands.forEach((x,i)=>{const s=src[i];if(!s||!s.gamepad)return;const b=s.gamepad.buttons,down=n=>!!(b[n]&&b[n].pressed);if(s.handedness=='left'&&down(5))y=true;
-if(mods&&on.fly&&s.handedness=='right'&&down(3))vel.copy(cam.getWorldDirection(V()).multiplyScalar(6));
-if(mods&&on.plat&&down(1)){if(!plats[i]){const p=x.last.clone();p.y-=.11;const m=new T.Mesh(new T.BoxGeometry(.34,.07,.34),new T.MeshBasicMaterial({color:NEON[i+1]}));m.position.copy(p);scene.add(m);const c={t:'b',min:p.clone().sub(V(.17,.035,.17)),max:p.clone().add(V(.17,.035,.17))};cols.push(c);plats[i]={m,c}}}
+if((mods||window.owner)&&on.fly&&s.handedness=='right'&&down(3))vel.copy(cam.getWorldDirection(V()).multiplyScalar(6));
+if((mods||window.owner)&&on.plat&&down(1)){if(!plats[i]){const p=x.last.clone();p.y-=.11;const m=new T.Mesh(new T.BoxGeometry(.34,.07,.34),new T.MeshBasicMaterial({color:NEON[i+1]}));m.position.copy(p);scene.add(m);const c={t:'b',min:p.clone().sub(V(.17,.035,.17)),max:p.clone().add(V(.17,.035,.17))};cols.push(c);plats[i]={m,c}}}
 else if(plats[i]){scene.remove(plats[i].m);cols.splice(cols.indexOf(plats[i].c),1);plats[i]=null}});
 if(y&&!yb)openPanel(!menuOpen);yb=y;
 if(panel&&cool2<=0){panel.updateMatrixWorld(true);for(const m of panel.children){const p=m.getWorldPosition(V());if(hands.some(x=>x.last.distanceTo(p)<.11)){cool2=.7;const close=m.fn();openPanel(!close&&menuOpen);break}}}}
@@ -319,7 +319,7 @@ msg='Room '+online+' · '+(ids.length+1)+' players'+(mode=='tag'?(grace>0?' · t
 if(mode=='tag'&&grace<=0){if(!me.inf&&ids.some(i=>others[i].inf&&others[i].p.distanceTo(h)<.9))me.inf=true;
 if(host&&ids.length){const all=[null,...ids],inf=all.filter(i=>i?others[i].inf:me.inf);if(!inf.length){if(!pick||(pick!='me'&&!others[pick])){const p=all[Math.random()*all.length|0];pick=p||'me'}if(pick=='me')me.inf=true}else if(inf.length==all.length&&!cool2x){cool2x=true;setTimeout(()=>{cool2x=false;if(host)start(map=='shroom'?'shroom':'tag')},5000)}}}
 if((sendT-=dt)>0)return;sendT=.066;const d=cam.getWorldDirection(V());
-const data={id:peer.id,host,round,map,mode,grace,pick,p:h.toArray(),ry:Math.atan2(d.x,d.z),inf:me.inf,hue,h:handData(),col:HUES[hue],hat,xm:XMAP};conns.forEach(c=>c.open&&c.send(data))}
+const data={id:peer.id,host,round,map,mode,grace,pick,p:h.toArray(),ry:Math.atan2(d.x,d.z),inf:me.inf,hue,h:handData(),col:HUES[hue],hat,own:window.owner&&window.tagOn?1:0,xm:XMAP};conns.forEach(c=>c.open&&c.send(data))}
 let cool2x=false;
 /* hooks into the game */
 const startBase=start;start=m=>{if(mods&&ren.xr.isPresenting)return;if(online&&!host)return;round++;pick=null;startBase(m)};
@@ -348,7 +348,7 @@ vines.forEach(v=>{const s=new T.Mesh(new T.CylinderGeometry(.06,.06,v.top,6),vin
 const nearVine=(p,r)=>map=='shroom'&&vines.find(v=>Math.hypot(p.x-v.x,p.z-v.z)<r&&p.y<v.top+.3);
 const holds=[null,null];let climbing=false;
 const vrBase=vrMove;vrMove=dt=>{if(!calib){vrBase(dt);return}
-if(mods&&on.noclip&&[...ren.xr.getSession().inputSources].some(s=>s.handedness=='right'&&s.gamepad&&s.gamepad.buttons[5]&&s.gamepad.buttons[5].pressed)){rig.position.addScaledVector(cam.getWorldDirection(V()),5*dt);vel.set(0,0,0);hands.forEach(x=>x.init=false);return}const h=head(),src=ren.xr.getSession().inputSources,mv=V();let n=0;
+if((mods||window.owner)&&on.noclip&&[...ren.xr.getSession().inputSources].some(s=>s.handedness=='right'&&s.gamepad&&s.gamepad.buttons[5]&&s.gamepad.buttons[5].pressed)){rig.position.addScaledVector(cam.getWorldDirection(V()),5*dt);vel.set(0,0,0);hands.forEach(x=>x.init=false);return}const h=head(),src=ren.xr.getSession().inputSources,mv=V();let n=0;
 hands.forEach((x,i)=>{const s=src[i],b=s&&s.gamepad&&s.gamepad.buttons[1],p=x.c.getWorldPosition(V()).sub(h).multiplyScalar(reach);if(p.length()>1.5)p.setLength(1.5);p.add(h);
 if(!b||!b.pressed){holds[i]=null;return}if(!holds[i]&&nearVine(p,.4))holds[i]=p.clone();if(holds[i]){mv.add(holds[i]).sub(p);x.last.copy(holds[i]);x.o.position.copy(x.last);n++}});
 if(!n){if(climbing){climbing=false;hands.forEach(x=>x.init=false);hist.length=0}vrBase(dt);return}
@@ -544,4 +544,73 @@ drops.scale.y=1+Math.sin(performance.now()/180)*.02};
 const modsStart=start;start=m=>{if(online&&!host)return;if(mods)exitMods();if(m=='mods'&&!online){modsStart('chill');mods=true}else modsStart(m=='mods'?'chill':m)};
 const modsBots=updateBots;updateBots=dt=>{if(mods){bots.forEach(b=>b.g.visible=false);return}if(!online)bots.forEach(b=>b.g.visible=true);modsBots(dt)};
 const modsFrame=updateSprouts;updateSprouts=dt=>{modsFrame(dt);if(mods){msg='VR Mods · Y opens the mod menu · A goes to the next mode'}else if(msg.startsWith('VR Mods'))msg=''};
+</script>
+<script>
+/* caverns (walk south from spawn), mineshaft headlight, owner room */
+(()=>{const CZ=52,gone=(x,z)=>(Math.abs(x)<7&&z>19&&z<36)||Math.hypot(x,z-CZ)<20.5;
+const M=new T.Matrix4(),zero=new T.Matrix4().makeScale(0,0,0);scene.traverse(o=>{if(!o.isInstancedMesh)return;for(let i=0;i<o.count;i++){o.getMatrixAt(i,M);const e=M.elements;if(e[13]<15&&gone(e[12],e[14]))o.setMatrixAt(i,zero)}o.instanceMatrix.needsUpdate=true});
+for(let i=cols.length-1;i>=0;i--){const c=cols[i];if((c.t=='c'&&gone(c.x,c.z))||(c.t=='s'&&gone(c.c.x,c.c.z)))cols.splice(i,1)}
+const F=(c,o={})=>mat(c,o),tan=[0xd9c6a5,0xc9ad86,0xe6dcc8,0xb89a78].map(c=>F(c)),dk=[0x4a423c,0x39332f,0x5a5048].map(c=>F(c,{side:T.DoubleSide})),timber=F(0x6e3f26),plank=F(0x8a7a66),iron=F(0x2b2724);
+const rk=(x,y,z,r,m,solid=true)=>{const o=add(new T.IcosahedronGeometry(r,0),m,x,y,z);o.rotation.set(rnd()*3,rnd()*3,rnd()*3);if(solid)cols.push({t:'s',c:V(x,y,z),r:r*.85})};
+const beam=(x,y,z,w,h,d,rz,m=timber)=>{const o=add(new T.BoxGeometry(w,h,d),m,x,y,z);o.rotation.z=rz||0;return o};
+/* the opening, after the photo: pale rock, a timber frame, a plank awning and loose logs */
+for(const s of[-1,1]){for(let i=0;i<9;i++)rk(s*(2.9+rnd()*2.4),rnd()*3.6,23+rnd()*2,.9+rnd()*.8,tan[i%4]);rk(s*3.2,.8,20.6,1.5,tan[s<0?2:0]);box(s*1.5,1.5,22.2,.32,3,.4,timber)}
+for(let i=0;i<14;i++)rk(-5+i*.77,4.3+rnd()*1.1,23.4+rnd(),.8+rnd()*.5,tan[i%4],false);
+beam(0,3.15,22.2,3.4,.34,.5);beam(0,3.6,21.9,3.2,.1,1.1,0,iron).rotation.x=-.25;for(let i=0;i<9;i++)beam(-1.45+i*.36,3.62,21.9,.14,.12,1.15,0,iron).rotation.x=-.25;
+beam(-.6,4.3,22,4.6,.26,.26,.3,plank);beam(1.9,4.2,21.9,3,.26,.26,-.55,plank);beam(-.2,4.8,22.3,.22,2.2,.22,.02);beam(-2.3,4,22.1,1.6,.2,.2,-.6,plank);
+for(let i=0;i<110;i++){const x=(rnd()-.5)*7,z=15+rnd()*7;rk(x,.04,z,.05+rnd()*.14,tan[i%4],false)}
+/* tunnel and cavern */
+add(new T.PlaneGeometry(5.6,14),F(0x4a3f33),0,.015,29,false).rotation.x=-Math.PI/2;for(let z=24.6;z<=35;z+=1.3){for(const s of[-1,1]){rk(s*(3+rnd()*.3),.9,z,1.1,dk[0],false);rk(s*3,2.7,z,1.2,dk[1],false)}rk(0,4.6,z,1.6,dk[2],false);box(0,.03,z,.9,.04,.25,timber)}
+for(const s of[-.45,.45])beam(s,.08,35,.08,.08,26,0,iron);for(let z=25;z<35;z+=4){for(const s of[-2.3,2.3])beam(s,1.6,z,.22,3.2,.22);beam(0,3.25,z,4.9,.26,.26)}
+add(new T.CircleGeometry(19,40),F(0x2e2925),0,.02,CZ,false).rotation.x=-Math.PI/2;
+const dome=add(new T.SphereGeometry(19,28,12,0,6.3,0,1.57),F(0x3a332e,{side:T.BackSide}),0,0,CZ,false);dome.scale.y=.55;
+const open_=dome.geometry.attributes.position;for(let i=0;i<open_.count;i++){const x=open_.getX(i),y=open_.getY(i),z=open_.getZ(i);if(z<-16&&y<8&&Math.abs(x)<8)open_.setXYZ(i,x,Math.max(y,9),z)}
+for(let i=0;i<64;i++){const a=i/64*6.283,x=Math.sin(a)*18.3,z=CZ+Math.cos(a)*18.3;if(Math.abs(x)<4&&z<CZ)continue;rk(x,1,z,1.7,dk[i%3],false);rk(x*.99,3.4,CZ+(z-CZ)*.99,1.5,dk[(i+1)%3],false)}
+for(let i=0;i<26;i++){const a=i*2.4,d=6+(i*7%10),x=Math.sin(a)*d,z=CZ+Math.cos(a)*d,h=.8+rnd()*2.5;if((x>7&&Math.abs(z-CZ-3)<6)||(Math.abs(x)<3&&z<CZ))continue;
+add(new T.ConeGeometry(.5,h,6),dk[i%3],x,h/2,z);cols.push({t:'c',x,z,r:.32,h});const up=add(new T.ConeGeometry(.4,2,6),dk[1],x*.8,9,CZ+(z-CZ)*.8,false);up.rotation.x=Math.PI}
+for(let i=0;i<40;i++){const a=rnd()*6.283,x=Math.sin(a)*16.8,z=CZ+Math.cos(a)*16.8;if(Math.abs(x)<4&&z<CZ)continue;add(new T.OctahedronGeometry(.25+rnd()*.3),new T.MeshBasicMaterial({color:[0x46e0ff,0xb060ff,0xffc040][i%3]}),x,.3+rnd()*3,z,false)}
+box(-7,.7,48,1.4,.9,2,iron);box(-7,1.3,48,1,.4,1.6,tan[1]);
+/* owner room */
+const RZ=CZ+3,wall=F(0x6a5a3a);box(12,2,RZ-3,6,4,.3,wall);box(12,2,RZ+3,6,4,.3,wall);box(15,2,RZ,.3,4,6,wall);box(9,2,RZ-2,.3,4,2,wall);box(9,2,RZ+2,.3,4,2,wall);box(9,3.4,RZ,.3,1.2,2,wall);box(12,4.1,RZ,6.3,.2,6.3,wall);
+box(9,1.4,RZ,.25,2.8,2,F(0x8a1f1f));const door=scene.children[scene.children.length-1],doorCol=cols[cols.length-1];
+const label=(text,x,y,z,w,ry)=>{const c=document.createElement('canvas');c.width=512;c.height=96;const t=new T.CanvasTexture(c),m=new T.Mesh(new T.PlaneGeometry(w,w*96/512),new T.MeshBasicMaterial({map:t,side:T.DoubleSide,fog:false}));m.position.set(x,y,z);m.rotation.y=ry;scene.add(m);
+m.say=s=>{const g=c.getContext('2d');g.fillStyle='#1b1406';g.fillRect(0,0,512,96);g.fillStyle='#ffd23f';g.font='bold 54px monospace';g.textAlign='center';g.fillText(s,256,66);t.needsUpdate=true};m.say(text);return m};
+label('OWNER ONLY',8.8,3.3,RZ,1.8,-Math.PI/2);const screen=label('CODE',8.82,1.75,RZ-1.55,.7,-Math.PI/2),keys_=[];
+['J','A','K','1','2','3','4','5','6','C','7','OK'].forEach((k,i)=>{const m=label(k,8.82,1.45-Math.floor(i/3)*.2,RZ-1.75+(i%3)*.2,.18,-Math.PI/2);m.scale.y=5;keys_.push({m,k})});
+/* what the code unlocks */
+let entry='';const get=k=>{try{return localStorage[k]}catch(e){return null}},put=(k,v)=>{try{localStorage[k]=v}catch(e){}};
+window.owner=false;window.tagOn=get('tagOn')=='1';let crown=get('crown')=='1',oldHat=hat;
+async function unlock(code){const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('monke:'+code.trim().toLowerCase()));
+if([...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')!='43ff4b9cf89d6654ffa939d618258177c2817a87920474a8d2b746af3234b657'){screen.say('WRONG');return false}
+owner=true;put('code',code);screen.say('WELCOME');scene.remove(door);const i=cols.indexOf(doorCol);if(i>=0)cols.splice(i,1);if(crown){oldHat=hat;hat=99}return true}
+window.unlock=unlock;if(get('code'))unlock(get('code'));
+const hats0=hatMesh;hatMesh=n=>{if(n!=99)return hats0(n);const g=new T.Group(),gold=new T.MeshBasicMaterial({color:0xffc400,side:T.DoubleSide});g.add(new T.Mesh(new T.CylinderGeometry(.19,.15,.12,8,1,true),gold));
+for(let i=0;i<8;i++){const a=i*.785,s=new T.Mesh(new T.ConeGeometry(.035,.13,4),gold),j=new T.Mesh(new T.SphereGeometry(.028,8,6),new T.MeshBasicMaterial({color:i%2?0x22e0ff:0xff2d6f}));s.position.set(Math.sin(a)*.18,.11,Math.cos(a)*.18);j.position.set(Math.sin(a)*.18,.19,Math.cos(a)*.18);g.add(s,j)}
+const halo=new T.Mesh(new T.TorusGeometry(.24,.012,6,32),gold);halo.rotation.x=Math.PI/2;halo.position.y=.3;g.add(halo);g.children.forEach(m=>m.userData.hat=true);return g};
+const tagSprite=()=>{const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');g.font='bold 46px sans-serif';g.textAlign='center';g.fillStyle='#ffd23f';g.fillText('★ OWNER ★',128,48);const s=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c)}));s.scale.set(.8,.2,1);return s};
+const myTag=tagSprite();scene.add(myTag);
+const pads=[];const pad=(text,z,fn)=>{box(13.5,.4,z,.5,.8,.5,iron);const m=label(text,13.2,1.05,z,.9,-Math.PI/2);pads.push({m,fn})};
+pad('OWNER TAG',RZ-1.7,()=>{tagOn=!tagOn;put('tagOn',tagOn?'1':'0')});
+pad('OWNER CROWN',RZ,()=>{crown=!crown;put('crown',crown?'1':'0');if(crown){oldHat=hat;hat=99}else hat=oldHat==99?0:oldHat});
+pad('OWNER MODS',RZ+1.7,()=>openPanel(true));
+/* owner extras in the mod panel */
+const panel0=openPanel;openPanel=v=>{panel0(v);if(!v||!owner||!panel)return;const extra=(text,y,fn)=>{const c=document.createElement('canvas');c.width=256;c.height=112;const g=c.getContext('2d');g.fillStyle='#8a6a00';g.fillRect(0,0,256,112);g.fillStyle='#fff';g.font='bold 26px sans-serif';g.textAlign='center';g.fillText(text,128,66);const m=new T.Mesh(new T.PlaneGeometry(.24,.105),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),side:T.DoubleSide,fog:false}));m.position.set(.41,y,0);m.fn=fn;panel.add(m)};
+extra(on.immune?'Immune ON':'Immune',.2,()=>{on.immune=!on.immune});extra('Go to player',.07,()=>{const o=Object.values(others)[0];if(o){rig.position.x+=o.p.x-head().x;rig.position.z+=o.p.z-head().z;rig.position.y=Math.max(0,o.p.y-1);hands.forEach(h=>h.init=false)}})};
+/* online: others see the tag */
+window.tags={};const recv0=receive;receive=d=>{recv0(d);if(!peer||!online)return;if(d.own){const s=tags[d.id]||(tags[d.id]=tagSprite());scene.add(s);s.position.fromArray(d.p).y+=.55}else if(tags[d.id]){scene.remove(tags[d.id]);delete tags[d.id]}};
+const drop0=drop;drop=id=>{drop0(id);if(tags[id]){scene.remove(tags[id]);delete tags[id]}};
+/* darkness, headlight, touching */
+const lamp=new T.SpotLight(0xfff2cc,0,30,.6,.5,1),near=new T.PointLight(0xffd9a0,0,6,2);scene.add(lamp,lamp.target,near);
+let was=null,wait=0;const inCave=p=>p.x<100&&((p.z>23&&Math.abs(p.x)<3.5&&p.z<36)||Math.hypot(p.x,p.z-CZ)<19);
+const frame=updateSprouts;updateSprouts=dt=>{frame(dt);const h=head(),d=cam.getWorldDirection(V()),dark=inCave(h);
+lamp.intensity=dark?3.4:0;near.intensity=dark?.5:0;lamp.position.copy(h).y+=.1;lamp.target.position.copy(h).add(d);near.position.copy(h);
+if(dark){scene.background.setHex(0x050403);scene.fog.color.copy(scene.background);hemi.intensity=.32;sun.intensity=0;stars.visible=false}scene.fog.near=dark?6:30;scene.fog.far=dark?34:95;
+myTag.visible=owner&&tagOn&&!ren.xr.isPresenting?false:owner&&tagOn;myTag.position.copy(h).y+=.55;
+if(owner&&on.immune)me.inf=false;
+if(!owner&&h.x>9&&h.x<15&&Math.abs(h.z-RZ)<3){rig.position.x-=h.x-7.5;hands.forEach(q=>q.init=false)}
+wait-=dt;const touch=m=>ren.xr.isPresenting?hands.some(x=>x.last.distanceTo(m.position)<.11):false;
+const k=keys_.find(k=>touch(k.m)),p=pads.find(p=>ren.xr.isPresenting?hands.some(x=>x.last.distanceTo(p.m.position)<.25):Math.hypot(h.x-13.5,h.z-p.m.position.z)<.75),hit=k||p||null;
+if(hit&&hit!==was&&wait<=0){wait=.35;if(p&&owner)p.fn();if(k&&!owner){if(k.k=='C')entry='';else if(k.k=='OK'){unlock(entry);entry=''}else if(entry.length<6)entry+=k.k;if(k.k!='OK')screen.say(entry.replace(/./g,'*')||'CODE')}}was=hit};
+const inp=document.createElement('input');inp.type='password';inp.placeholder='owner code';inp.style.cssText='width:110px;height:36px;touch-action:auto;user-select:text;-webkit-user-select:text';inp.onchange=()=>{unlock(inp.value);inp.value=''};bar2.append(inp);
+})();
 </script>
