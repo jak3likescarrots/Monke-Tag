@@ -506,7 +506,7 @@ if(myHat.hatM)myHat.hatM.visible=false;if(full)full.visible=false;if(skins[1])sk
 const enter=start;start=m=>{if((online&&!host)||(mods&&ren.xr.isPresenting))return;XMAP=m=='city'?CY:0;enter(m=='city'?'chill':m)};
 let near=null;const cityFrame=updateSprouts;updateSprouts=dt=>{cityFrame(dt);
 if(body_){wear(myHat,hat,body_.g);myHat.hatM.visible=false}
-if(CX!=CY||map=='shroom')return;if(!online)msg='City: '+(ren.xr.isPresenting?'touch':'walk into')+' a stand to wear it';
+if(CX!=CY||map=='shroom')return;
 const h=head(),s=stands.find(s=>ren.xr.isPresenting?hands.some(x=>x.last.distanceTo(s.p)<.3):Math.hypot(h.x-s.p.x,h.z-s.p.z)<.75);if(s&&s!==near)s.use();near=s};
 btn2('City',()=>{fishing=false;start('city');$('#menu').style.display='none'});
 </script>
@@ -688,4 +688,56 @@ const fixFrame=updateSprouts;updateSprouts=dt=>{fixFrame(dt);const t=window.owne
 if(t!=badgeText){badgeText=t;const g=badge.getContext('2d');g.clearRect(0,0,256,64);g.font='bold 40px sans-serif';g.textAlign='center';g.fillStyle=t[0]=='★'?'#ffd23f':'#3fd0ff';g.fillText(t,128,46);badgeTex.needsUpdate=true;
 if(t&&!ren.xr.isPresenting)$('#hud').textContent=t+' tag is on'}};
 key('FLAG','#c0392b',.29,.48,()=>{fishing=false;exitMods();start('ctf')});
+</script>
+<script>
+/* speed: cheaper shading, two lights, no shadows, merged scenery, nothing far away */
+let tuned=false,tick=0;const cheap=new Map(),chunks=[];
+function cheaper(m){if(!m||!m.isMeshStandardMaterial)return m;let n=cheap.get(m);if(!n){n=new T.MeshPhongMaterial({color:m.color,map:m.map,emissive:m.emissive,emissiveMap:m.emissiveMap,side:m.side,transparent:m.transparent,opacity:m.opacity,vertexColors:m.vertexColors,flatShading:m.flatShading,skinning:m.skinning,shininess:0,specular:0});n.emissiveIntensity=m.emissiveIntensity;cheap.set(m,n)}return n}
+const swap=()=>scene.traverse(o=>{if(o.isMesh)o.material=cheaper(o.material)});
+function merge(root,keep){const groups=new Map();for(const o of[...root.children]){const m=o.material;if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||o.children.length||!o.visible||keep.has(o)||!m||!m.color||m.map||m.transparent||m.vertexColors||o.position.y<-5)continue;
+const k=[m.type,m.color.getHex(),m.emissive?m.emissive.getHex():0,m.side,!!m.flatShading,Math.floor(o.position.x/24),Math.floor(o.position.z/24)].join();(groups.get(k)||groups.set(k,[]).get(k)).push(o)}
+for(const list of groups.values()){if(list.length<2)continue;const pos=[],nor=[];for(const o of list){o.updateMatrix();const g=(o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()).applyMatrix4(o.matrix);pos.push(...g.attributes.position.array);nor.push(...g.attributes.normal.array);root.remove(o)}
+const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(nor,3));g.computeBoundingSphere();const m=new T.Mesh(g,list[0].material);root.add(m);chunks.push(m)}}
+function tune(){tuned=true;ren.shadowMap.enabled=false;sun.castShadow=false;swap();
+const keep=new Set([...hands.map(h=>h.o),orb,bar,rod,bob,ball,...scene.children.filter(o=>o.isMesh&&o.position.x>8.8&&o.position.x<9.2&&o.geometry.type=='BoxGeometry')]);
+scene.updateMatrixWorld(true);merge(scene,keep);merge(town,new Set());if(mirror){mirror.getRenderTarget().setSize(384,192)}}
+const spots=[];scene.traverse(o=>o.isSpotLight&&spots.push(o));const lightsP=()=>{const l=[];scene.traverse(o=>o.isPointLight&&l.push(o));return l};let lights=null;const lp=V();
+const fast=updateSprouts;updateSprouts=dt=>{fast(dt);if(!tuned&&body_&&bots.length==6&&skins.length==2){tune();lights=lightsP()}if(!tuned)return;
+const h=head();lights.forEach(l=>{l.getWorldPosition(lp);l.d=(l.intensity>0?0:1e6)+lp.distanceToSquared(h)});lights.sort((a,b)=>a.d-b.d).forEach((l,i)=>l.visible=i<2);
+spots.forEach(o=>o.visible=o.intensity>0);
+for(const m of chunks){const s=m.geometry.boundingSphere;m.visible=Math.hypot(s.center.x-h.x,s.center.z-h.z)-s.radius<(ren.xr.isPresenting?48:70)}
+if(mirror)mirror.visible=!ren.xr.isPresenting&&CX==CY&&map!='shroom'&&h.distanceTo(mirror.position)<14;
+bots.forEach(b=>{if(b.g.visible&&b.p.distanceTo(h)>34)b.g.visible=false;else if(!online&&!mods&&b.p.distanceTo(h)<32)b.g.visible=true});
+if(++tick%180==0)swap()};
+ren.xr.setFramebufferScaleFactor(.8);$('#vr').addEventListener('click',()=>setTimeout(()=>{const s=ren.xr.getSession();if(s&&s.renderState.baseLayer)s.renderState.baseLayer.fixedFoveation=1},1500));
+</script>
+<script>
+/* final version: notice box, no servers, no cosmetics */
+(()=>{const MSG='This game is done, servers are down but you can still play with bots and no more updates.';
+hat=0;hue=0;const wear0=wear;wear=(o,n,p)=>wear0(o,0,p);nextHue=()=>{};join=()=>{};stands.length=0;
+bar2.querySelectorAll('button,input').forEach(e=>{if(/Change color|Online|Leave online|Hat|Voice/.test(e.textContent)||e.type=='color')e.remove()});[...bar2.childNodes].forEach(n=>{if(n.nodeType==3)n.remove()});
+keysPc.filter(m=>m.position.y>.4).forEach(m=>pc.remove(m));for(let i=keysPc.length-1;i>=0;i--)if(!keysPc[i].parent)keysPc.splice(i,1);
+const draw=screen.draw;screen.draw=()=>draw(['MONKE PC','Servers are down','Play with bots'],'#3a0d0d',34);shownPc='';
+/* the cosmetic stands are gone too */
+const inRow=(x,z)=>Math.abs(x-CY)>2&&Math.abs(x-CY)<5.6&&z>-4.8&&z<3;
+[...scene.children].forEach(m=>{if((m.isMesh||m.isGroup||m.isSprite)&&m!==ball&&inRow(m.position.x,m.position.z)&&m.position.y<1.6)scene.remove(m)});scene.remove(ball);
+for(let i=cols.length-1;i>=0;i--){const c=cols[i];if(c.t=='b'&&inRow((c.min.x+c.max.x)/2,(c.min.z+c.max.z)/2)&&c.max.y<1.2)cols.splice(i,1)}
+/* phone and PC */
+const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:9;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px;text-align:center;font-size:22px';
+o.innerHTML='<p>'+MSG+'</p><button style="background:#1faa45;color:#fff;font-size:24px;padding:14px 48px">OK</button>';document.body.append(o);o.querySelector('button').onclick=()=>o.remove();
+/* VR */
+const box_=new T.Group();box_.visible=false;scene.add(box_);
+box_.add(new T.Mesh(new T.BoxGeometry(3,3,3),new T.MeshBasicMaterial({color:0x000000,side:T.BackSide,fog:false,toneMapped:false})));
+function card(w,h,bg,lines,size){const c=document.createElement('canvas');c.width=w*800;c.height=h*800;const g=c.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,c.width,c.height);g.fillStyle='#fff';g.font='bold '+size+'px sans-serif';g.textAlign='center';lines.forEach((l,i)=>g.fillText(l,c.width/2,c.height/2+(i-(lines.length-1)/2)*size*1.3+size*.35));
+const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),fog:false,toneMapped:false}));box_.add(m);return m}
+const words=card(1.2,.55,'#000',['This game is done,','servers are down but you','can still play with bots','and no more updates.'],66);words.position.set(0,.12,-1.2);
+const floor_=new T.Mesh(new T.PlaneGeometry(3,3),new T.MeshBasicMaterial({color:0x000000,fog:false,toneMapped:false}));floor_.rotation.x=-Math.PI/2;box_.add(floor_);
+const ok=card(.34,.16,'#1faa45',['OK'],80);ok.position.set(0,-.32,-.75);
+let done=false,placed=false,trig=true;const at=V();
+const still=vrMove;vrMove=dt=>{if(done){still(dt);return}const keep=rig.position.clone();still(dt);rig.position.copy(keep);vel.set(0,0,0)};
+const frame=updateSprouts;updateSprouts=dt=>{frame(dt);hat=0;hue=0;const show=ren.xr.isPresenting&&!done&&calib;box_.visible=show;spr.visible=ren.xr.isPresenting&&done;floor_.position.y=.03-box_.position.y;if(!show){placed=false;return}
+const h=head();if(!placed||h.distanceTo(box_.position)>1){box_.position.copy(h);const d=cam.getWorldDirection(V());box_.rotation.y=Math.atan2(-d.x,-d.z);placed=true;trig=true}
+box_.updateMatrixWorld(true);ok.getWorldPosition(at);
+const pulled=[...ren.xr.getSession().inputSources].some(s=>s.gamepad&&s.gamepad.buttons[0]&&s.gamepad.buttons[0].pressed);
+if(hands.some(x=>x.last.distanceTo(at)<.17)||(pulled&&!trig)){done=true;box_.visible=false;hands.forEach(x=>x.init=false)}trig=pulled}})();
 </script>
